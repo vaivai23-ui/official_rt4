@@ -1,0 +1,566 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+  <meta charset="utf-8" />
+  <title>Dashboard RT - Export CSV/Excel</title>
+  <meta name="viewport" content="width=device-width,initial-scale=1" />
+  <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+  <style>
+    :root{--sidebar:#2c3e50;--accent:#3498db;--muted:#f0f2f5}
+    *{box-sizing:border-box}
+    body{margin:0;font-family:Inter,system-ui,Arial,Helvetica,sans-serif;background:var(--muted);color:#222}
+    /* Login */
+    .login-wrap{height:100vh;display:flex;align-items:center;justify-content:center}
+    .login-box{width:340px;background:#fff;padding:22px;border-radius:10px;box-shadow:0 6px 20px rgba(0,0,0,.08)}
+    .login-box h2{margin:0 0 12px;font-size:20px;text-align:center}
+    .login-box input{width:100%;padding:10px;margin:8px 0;border:1px solid #d6d9de;border-radius:6px}
+    .login-box button{width:100%;padding:10px;background:var(--accent);color:#fff;border:0;border-radius:6px;cursor:pointer}
+    .login-hint{font-size:12px;color:#666;margin-top:8px;text-align:center}
+
+    /* Layout */
+    .app{display:flex;min-height:100vh}
+    .sidebar{width:240px;background:var(--sidebar);color:#fff;padding:18px 12px;flex-shrink:0}
+    .brand{font-weight:700;font-size:18px;text-align:center;margin-bottom:18px}
+    .nav{display:block}
+    .nav button{width:100%;text-align:left;padding:10px 14px;margin:6px 0;border:0;background:transparent;color:#fff;border-radius:8px;cursor:pointer}
+    .nav button:hover{background:rgba(255,255,255,.05)}
+    .nav .active{background:rgba(255,255,255,.06)}
+    .sidebar .role{font-size:13px;opacity:.85;text-align:center;margin-top:8px}
+    .sidebar .logout{margin-top:18px;padding:8px;border-radius:6px;background:#c0392b;color:#fff;border:0;cursor:pointer;width:100%}
+
+    .main{flex:1;padding:22px;overflow:auto}
+    .page{display:none}
+    .page.active{display:block}
+    .card{background:#fff;padding:14px;border-radius:10px;box-shadow:0 6px 18px rgba(0,0,0,.05);margin-bottom:16px}
+    h1,h2{margin:0 0 12px}
+    table{width:100%;border-collapse:collapse}
+    th,td{padding:8px;border:1px solid #e8edf1;text-align:left}
+    .muted{color:#666;font-size:14px}
+    .row{display:flex;gap:10px}
+    .row .col{flex:1}
+    input[type="text"], input[type="number"], input[type="date"], select, textarea{width:100%;padding:8px;border:1px solid #d6d9de;border-radius:6px}
+    button.btn{padding:8px 12px;border:0;border-radius:6px;cursor:pointer}
+    .btn-primary{background:var(--accent);color:#fff}
+    .btn-danger{background:#e74c3c;color:#fff}
+    .btn-ghost{background:transparent;border:1px solid #d6d9de}
+    .gallery{display:flex;flex-wrap:wrap;gap:12px}
+    .gallery .photo{width:200px;background:#fff;border-radius:8px;padding:8px;box-shadow:0 6px 14px rgba(0,0,0,.04);text-align:center}
+    .gallery img{max-width:100%;height:120px;object-fit:cover;border-radius:6px}
+    @media (max-width:900px){.sidebar{display:none}.main{padding:12px}}
+    .export-row{display:flex;gap:8px;flex-wrap:wrap;margin-top:8px}
+  </style>
+</head>
+<body>
+
+  <!-- LOGIN -->
+  <div id="loginWrap" class="login-wrap">
+    <div class="login-box">
+      <h2>Login Dashboard RT</h2>
+      <input id="inputUser" placeholder="Username (admin / warga)" />
+      <input id="inputPass" type="password" placeholder="Password (123)" />
+      <button onclick="doLogin()">Masuk</button>
+      <p class="login-hint">Admin = <b>admin / 123</b> • Warga = <b>warga / 123</b></p>
+    </div>
+  </div>
+
+  <!-- APP -->
+  <div id="app" class="app" style="display:none">
+    <div class="sidebar" id="sidebar">
+      <div class="brand">RT Dashboard</div>
+      <div class="nav" id="navMenu">
+        <button data-page="home" class="active" onclick="navigate(event)">🏠 Home</button>
+        <button data-page="warga" onclick="navigate(event)">👥 Daftar Warga</button>
+        <button data-page="keuangan" onclick="navigate(event)">💰 Keuangan</button>
+        <button data-page="agenda" onclick="navigate(event)">📅 Agenda</button>
+        <button data-page="dokumentasi" onclick="navigate(event)">🖼 Dokumentasi</button>
+        <button data-page="dashboard" onclick="navigate(event)">📊 Statistik</button>
+      </div>
+      <div class="role" id="sidebarRole">Role: -</div>
+      <button class="logout" onclick="logout()">Keluar</button>
+    </div>
+
+    <div class="main">
+      <!-- HOME -->
+      <div id="home" class="page active">
+        <div class="card">
+          <h1>Selamat Datang di Website RT</h1>
+          <p class="muted">Informasi terbaru & agenda terdekat.</p>
+        </div>
+
+        <div id="homeLatest" class="card">
+          <h2>Dokumentasi Terbaru</h2>
+          <div id="homeGallery" class="gallery"></div>
+          <p id="homeDesc" class="small"></p>
+        </div>
+
+        <div id="homeAgendaCard" class="card">
+          <h2>Agenda Mendatang</h2>
+          <ul id="homeAgendaList"></ul>
+        </div>
+      </div>
+
+      <!-- WARGA -->
+      <div id="warga" class="page">
+        <div class="card">
+          <h2>Daftar Warga</h2>
+          <p class="small">Admin bisa menambah / menghapus warga. User hanya melihat.</p>
+
+          <div class="export-row admin-only" id="wargaExportRow" style="display:none">
+            <button class="btn btn-ghost" onclick="exportWargaCSV()">Export CSV</button>
+            <button class="btn btn-ghost" onclick="exportWargaExcel()">Export Excel</button>
+          </div>
+
+          <table>
+            <thead><tr><th>No</th><th>Nama</th><th>Gender</th><th>Pekerjaan</th><th id="wargaAksiHeader">Aksi</th></tr></thead>
+            <tbody id="wargaTbody"></tbody>
+          </table>
+        </div>
+
+        <div class="card admin-only" id="wargaFormCard" style="display:none">
+          <h3>Tambah Warga Baru</h3>
+          <div class="row">
+            <div class="col"><input id="w_nama" placeholder="Nama" /></div>
+            <div class="col"><select id="w_gender"><option value="">Pilih Gender</option><option value="L">Laki-laki</option><option value="P">Perempuan</option></select></div>
+            <div class="col"><input id="w_pekerjaan" placeholder="Pekerjaan" /></div>
+          </div>
+          <div style="margin-top:8px"><button class="btn btn-primary" onclick="addWarga()">Tambah</button></div>
+        </div>
+      </div>
+
+      <!-- KEUANGAN -->
+      <div id="keuangan" class="page">
+        <div class="card">
+          <h2>Laporan Keuangan</h2>
+          <p class="small">Catatan pemasukan & pengeluaran.</p>
+
+          <div class="export-row admin-only" id="keuExportRow" style="display:none">
+            <button class="btn btn-ghost" onclick="exportKeuCSV()">Export CSV</button>
+            <button class="btn btn-ghost" onclick="exportKeuExcel()">Export Excel</button>
+          </div>
+
+          <table>
+            <thead><tr><th>No</th><th>Tanggal</th><th>Keterangan</th><th>Pemasukan</th><th>Pengeluaran</th><th id="keuAksiHeader">Aksi</th></tr></thead>
+            <tbody id="keuanganTbody"></tbody>
+          </table>
+        </div>
+
+        <div class="card admin-only" id="keuFormCard" style="display:none">
+          <h3>Tambah Transaksi</h3>
+          <div class="row">
+            <div class="col"><input type="date" id="k_tgl" /></div>
+            <div class="col"><input id="k_ket" placeholder="Keterangan" /></div>
+            <div class="col"><input id="k_masuk" type="number" placeholder="Pemasukan (0 jika tidak ada)" /></div>
+            <div class="col"><input id="k_keluar" type="number" placeholder="Pengeluaran (0 jika tidak ada)" /></div>
+          </div>
+          <div style="margin-top:8px"><button class="btn btn-primary" onclick="addKeuangan()">Simpan</button></div>
+        </div>
+      </div>
+
+      <!-- AGENDA -->
+      <div id="agenda" class="page">
+        <div class="card">
+          <h2>Agenda Kegiatan</h2>
+          <p class="small">Agenda ditampilkan berdasarkan tanggal.</p>
+          <ul id="agendaTbody"></ul>
+        </div>
+
+        <div class="card admin-only" id="agendaFormCard" style="display:none">
+          <h3>Tambah Agenda</h3>
+          <div class="row">
+            <div class="col"><input type="date" id="a_tgl" /></div>
+            <div class="col"><input id="a_desc" placeholder="Deskripsi / Judul" /></div>
+          </div>
+          <div style="margin-top:8px"><button class="btn btn-primary" onclick="addAgenda()">Tambah</button></div>
+        </div>
+      </div>
+
+      <!-- DOKUMENTASI -->
+      <div id="dokumentasi" class="page">
+        <div class="card">
+          <h2>Dokumentasi</h2>
+          <div id="docGallery" class="gallery"></div>
+        </div>
+
+        <div class="card admin-only" id="docFormCard" style="display:none">
+          <h3>Upload Dokumentasi</h3>
+          <input type="file" id="docFile" accept="image/*" /><br/><br/>
+          <input id="docDesc" placeholder="Deskripsi singkat" /><br/><br/>
+          <button class="btn btn-primary" onclick="uploadDoc()">Upload</button>
+        </div>
+      </div>
+
+      <!-- STATISTIK -->
+      <div id="dashboard" class="page">
+        <div class="card">
+          <h2>Statistik</h2>
+          <p class="small">Grafik otomatis update saat data berubah.</p>
+          <canvas id="chartGender" style="max-width:700px;margin:12px auto;display:block"></canvas>
+          <canvas id="chartPekerjaan" style="max-width:700px;margin:12px auto;display:block"></canvas>
+          <canvas id="chartKeuangan" style="max-width:700px;margin:12px auto;display:block"></canvas>
+        </div>
+      </div>
+    </div>
+  </div>
+
+<script>
+/* ---------- localStorage keys ---------- */
+const LS = { warga:'rt_warga', keuangan:'rt_keuangan', agenda:'rt_agenda', dokumentasi:'rt_dokumentasi', role:'rt_role' };
+
+/* ---------- state ---------- */
+let state = {
+  role: null,
+  warga: JSON.parse(localStorage.getItem(LS.warga) || '[]'),
+  keuangan: JSON.parse(localStorage.getItem(LS.keuangan) || '[]'),
+  agenda: JSON.parse(localStorage.getItem(LS.agenda) || '[]'),
+  dokumentasi: JSON.parse(localStorage.getItem(LS.dokumentasi) || '[]')
+};
+
+/* ---------- AUTH ---------- */
+function doLogin(){
+  const user = document.getElementById('inputUser').value.trim();
+  const pass = document.getElementById('inputPass').value.trim();
+  if(user === 'admin' && pass === '123'){ state.role = 'admin'; }
+  else if(user === 'warga' && pass === '123'){ state.role = 'user'; }
+  else { alert('Login gagal — cek username/password'); return; }
+  localStorage.setItem(LS.role, state.role);
+  document.getElementById('loginWrap').style.display = 'none';
+  document.getElementById('app').style.display = 'flex';
+  applyRoleUI();
+  renderAll();
+}
+
+function logout(){ localStorage.removeItem(LS.role); location.reload(); }
+
+const savedRole = localStorage.getItem(LS.role);
+if(savedRole){
+  state.role = savedRole;
+  document.getElementById('loginWrap').style.display = 'none';
+  document.getElementById('app').style.display = 'flex';
+  applyRoleUI();
+  renderAll();
+} else {
+  document.getElementById('loginWrap').style.display = 'flex';
+}
+
+/* ---------- NAV ---------- */
+function navigate(e){
+  document.querySelectorAll('#navMenu button').forEach(b=>b.classList.remove('active'));
+  const btn = e.currentTarget;
+  btn.classList.add('active');
+  const page = btn.getAttribute('data-page');
+  showPage(page);
+}
+function showPage(pageId){
+  document.querySelectorAll('.page').forEach(p=>p.classList.remove('active'));
+  document.getElementById(pageId).classList.add('active');
+  renderAll();
+}
+
+/* ---------- ROLE UI ---------- */
+function applyRoleUI(){
+  document.getElementById('sidebarRole').textContent = `Role: ${state.role || '-'}`;
+  if(state.role === 'admin'){
+    document.querySelectorAll('.admin-only').forEach(el => el.style.display = 'block');
+    document.getElementById('wargaAksiHeader').style.display = 'table-cell';
+    document.getElementById('keuAksiHeader').style.display = 'table-cell';
+    document.getElementById('wargaExportRow').style.display = 'flex';
+    document.getElementById('keuExportRow').style.display = 'flex';
+  } else {
+    document.querySelectorAll('.admin-only').forEach(el => el.style.display = 'none');
+    document.getElementById('wargaAksiHeader').style.display = 'none';
+    document.getElementById('keuAksiHeader').style.display = 'none';
+    document.getElementById('wargaExportRow').style.display = 'none';
+    document.getElementById('keuExportRow').style.display = 'none';
+  }
+}
+
+/* ---------- CRUD WARGA ---------- */
+function saveWarga(){ localStorage.setItem(LS.warga, JSON.stringify(state.warga)); }
+function addWarga(){
+  const nama = document.getElementById('w_nama').value.trim();
+  const gender = document.getElementById('w_gender').value;
+  const kerja = document.getElementById('w_pekerjaan').value.trim();
+  if(!nama || !gender || !kerja){ alert('Isi semua field warga'); return; }
+  state.warga.push({nama, gender, kerja});
+  saveWarga();
+  clearWargaForm();
+  renderAll();
+}
+function deleteWarga(idx){ if(!confirm('Hapus data warga?')) return; state.warga.splice(idx,1); saveWarga(); renderAll(); }
+function clearWargaForm(){ document.getElementById('w_nama').value=''; document.getElementById('w_gender').value=''; document.getElementById('w_pekerjaan').value=''; }
+
+/* ---------- KEUANGAN ---------- */
+function saveKeu(){ localStorage.setItem(LS.keuangan, JSON.stringify(state.keuangan)); }
+function addKeuangan(){
+  const tgl = document.getElementById('k_tgl').value;
+  const ket = document.getElementById('k_ket').value.trim();
+  const masuk = Number(document.getElementById('k_masuk').value) || 0;
+  const keluar = Number(document.getElementById('k_keluar').value) || 0;
+  if(!tgl || !ket || (masuk===0 && keluar===0)){ alert('Isi tanggal, keterangan, dan jumlah (pemasukan atau pengeluaran)'); return; }
+  state.keuangan.push({tgl, ket, masuk, keluar});
+  saveKeu();
+  document.getElementById('k_tgl').value=''; document.getElementById('k_ket').value=''; document.getElementById('k_masuk').value=''; document.getElementById('k_keluar').value='';
+  renderAll();
+}
+function deleteKeu(idx){ if(!confirm('Hapus transaksi?')) return; state.keuangan.splice(idx,1); saveKeu(); renderAll(); }
+
+/* ---------- AGENDA ---------- */
+function saveAgenda(){ localStorage.setItem(LS.agenda, JSON.stringify(state.agenda)); }
+function addAgenda(){
+  const tgl = document.getElementById('a_tgl').value;
+  const desc = document.getElementById('a_desc').value.trim();
+  if(!tgl || !desc){ alert('Isi tanggal & deskripsi agenda'); return;}
+  state.agenda.push({tgl, desc});
+  state.agenda.sort((a,b)=>a.tgl.localeCompare(b.tgl));
+  saveAgenda();
+  document.getElementById('a_tgl').value=''; document.getElementById('a_desc').value='';
+  renderAll();
+}
+function deleteAgenda(idx){ if(!confirm('Hapus agenda ini?')) return; state.agenda.splice(idx,1); saveAgenda(); renderAll(); }
+
+/* ---------- DOKUMENTASI ---------- */
+function saveDoc(){ localStorage.setItem(LS.dokumentasi, JSON.stringify(state.dokumentasi)); }
+function uploadDoc(){
+  const file = document.getElementById('docFile').files[0];
+  const desc = document.getElementById('docDesc').value.trim();
+  if(!file || !desc){ alert('Pilih foto & isi deskripsi'); return; }
+  const reader = new FileReader();
+  reader.onload = function(e){
+    state.dokumentasi.unshift({foto:e.target.result, desc, created: new Date().toISOString()});
+    if(state.dokumentasi.length>200) state.dokumentasi = state.dokumentasi.slice(0,200);
+    saveDoc();
+    document.getElementById('docFile').value=''; document.getElementById('docDesc').value='';
+    renderAll();
+  };
+  reader.readAsDataURL(file);
+}
+function deleteDoc(idx){ if(!confirm('Hapus foto dokumentasi?')) return; state.dokumentasi.splice(idx,1); saveDoc(); renderAll(); }
+
+/* ---------- RENDER ---------- */
+function renderAll(){
+  applyRoleUI();
+
+  // HOME
+  const homeGallery = document.getElementById('homeGallery'); homeGallery.innerHTML='';
+  const homeDesc = document.getElementById('homeDesc'); homeDesc.textContent='';
+  if(state.dokumentasi.length>0){
+    state.dokumentasi.slice(0,4).forEach(d=>{
+      const div = document.createElement('div'); div.className='photo';
+      div.innerHTML = `<img src="${d.foto}" alt=""><div class="small">${escapeHtml(d.desc)}</div>`;
+      homeGallery.appendChild(div);
+    });
+    homeDesc.textContent = state.dokumentasi[0].desc;
+  } else {
+    homeDesc.textContent = 'Belum ada dokumentasi kegiatan.';
+  }
+
+  // HOME agenda next 5
+  const homeAgenda = document.getElementById('homeAgendaList'); homeAgenda.innerHTML='';
+  state.agenda.slice(0,5).forEach(a=> {
+    const li = document.createElement('li'); li.textContent = `${a.tgl} — ${a.desc}`; homeAgenda.appendChild(li);
+  });
+
+  // WARGA
+  const tbodyW = document.getElementById('wargaTbody'); tbodyW.innerHTML='';
+  state.warga.forEach((w,i)=>{
+    const tr = document.createElement('tr');
+    tr.innerHTML = `<td>${i+1}</td><td>${escapeHtml(w.nama)}</td><td>${w.gender}</td><td>${escapeHtml(w.kerja)}</td>`;
+    if(state.role==='admin'){
+      const td = document.createElement('td'); td.innerHTML = `<button class="btn btn-danger" onclick="deleteWarga(${i})">Hapus</button>`; tr.appendChild(td);
+    }
+    tbodyW.appendChild(tr);
+  });
+
+  // KEUANGAN
+  const tbodyK = document.getElementById('keuanganTbody'); tbodyK.innerHTML='';
+  state.keuangan.forEach((k,i)=>{
+    const tr = document.createElement('tr');
+    tr.innerHTML = `<td>${i+1}</td><td>${k.tgl}</td><td>${escapeHtml(k.ket)}</td><td>${k.masuk||0}</td><td>${k.keluar||0}</td>`;
+    if(state.role==='admin'){
+      const td = document.createElement('td'); td.innerHTML = `<button class="btn btn-danger" onclick="deleteKeu(${i})">Hapus</button>`; tr.appendChild(td);
+    }
+    tbodyK.appendChild(tr);
+  });
+
+  // AGENDA full
+  const agendaList = document.getElementById('agendaTbody'); agendaList.innerHTML='';
+  state.agenda.forEach((a,i)=>{
+    const li = document.createElement('li');
+    li.innerHTML = `${a.tgl} — ${escapeHtml(a.desc)} ${state.role==='admin'?` <button class="btn btn-ghost" onclick="deleteAgenda(${i})">Hapus</button>` : ''}`;
+    agendaList.appendChild(li);
+  });
+
+  // DOKUMENTASI
+  const docGallery = document.getElementById('docGallery'); docGallery.innerHTML='';
+  state.dokumentasi.forEach((d,i)=>{
+    const wrap = document.createElement('div'); wrap.className='photo';
+    wrap.innerHTML = `<img src="${d.foto}" alt=""><div class="small">${escapeHtml(d.desc)}</div>${state.role==='admin'?`<div style="margin-top:8px"><button class="btn btn-danger" onclick="deleteDoc(${i})">Hapus</button></div>`:''}`;
+    docGallery.appendChild(wrap);
+  });
+
+  // Charts
+  updateCharts();
+}
+
+/* ---------- CHARTS ---------- */
+let chartGender=null, chartJobs=null, chartKeu=null;
+function updateCharts(){
+  // Gender counts
+  const genderCounts = state.warga.reduce((acc,w)=>{
+    const key = w.gender === 'P' ? 'Perempuan' : 'Laki-laki';
+    acc[key] = (acc[key]||0)+1; return acc;
+  },{});
+  const genderLabels = Object.keys(genderCounts.length?genderCounts:{'Laki-laki':0,'Perempuan':0});
+  const genderData = genderLabels.map(l=>genderCounts[l]||0);
+
+  // Jobs
+  const jobCounts = state.warga.reduce((acc,w)=>{ acc[w.kerja] = (acc[w.kerja]||0)+1; return acc },{});
+  const jobLabels = Object.keys(jobCounts);
+  const jobData = jobLabels.map(l=>jobCounts[l]);
+
+  // Keuangan totals
+  const totalMasuk = state.keuangan.reduce((s,k)=>s + (k.masuk||0),0);
+  const totalKeluar = state.keuangan.reduce((s,k)=>s + (k.keluar||0),0);
+
+  // Gender
+  const gctx = document.getElementById('chartGender')?.getContext('2d');
+  if(gctx){
+    if(chartGender) chartGender.destroy();
+    chartGender = new Chart(gctx, {
+      type: 'pie',
+      data: { labels: genderLabels, datasets:[{data: genderData, backgroundColor:['#36A2EB','#FF6384']} ] },
+      options:{responsive:true,plugins:{title:{display:true,text:'Distribusi Gender'}}}
+    });
+  }
+
+  // Jobs
+  const jctx = document.getElementById('chartPekerjaan')?.getContext('2d');
+  if(jctx){
+    if(chartJobs) chartJobs.destroy();
+    chartJobs = new Chart(jctx, {
+      type: 'bar',
+      data: { labels: jobLabels, datasets:[{label:'Jumlah',data:jobData,backgroundColor:'#4CAF50'}] },
+      options:{responsive:true,scales:{y:{beginAtZero:true}},plugins:{title:{display:true,text:'Distribusi Pekerjaan'}}}
+    });
+  }
+
+  // Keuangan
+  const kctx = document.getElementById('chartKeuangan')?.getContext('2d');
+  if(kctx){
+    if(chartKeu) chartKeu.destroy();
+    chartKeu = new Chart(kctx, {
+      type: 'bar',
+      data: { labels:['Total Pemasukan','Total Pengeluaran'], datasets:[{label:'Keuangan (Rp)',data:[totalMasuk,totalKeluar],backgroundColor:['#2ecc71','#e74c3c']}] },
+      options:{responsive:true,plugins:{title:{display:true,text:'Total Keuangan'}}}
+    });
+  }
+}
+
+/* ---------- EXPORT FUNCTIONS ---------- */
+/* Utility: download blob */
+function downloadBlob(filename, blob){
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement('a');
+  a.href = url; a.download = filename; document.body.appendChild(a);
+  a.click(); a.remove(); URL.revokeObjectURL(url);
+}
+
+/* CSV from array of objects */
+function arrayToCSV(headers, rows){
+  // headers: array of {key, label}
+  const sep=',';
+  const esc = v => {
+    if(v===null||v===undefined) return '';
+    const s = String(v);
+    // escape quotes
+    if(s.includes('"') || s.includes(sep) || s.includes('\n')){
+      return `"${s.replace(/"/g,'""')}"`;
+    }
+    return s;
+  };
+  const headerLine = headers.map(h=>esc(h.label)).join(sep);
+  const lines = rows.map(r => headers.map(h=>esc(r[h.key])).join(sep));
+  return [headerLine].concat(lines).join('\n');
+}
+
+/* Warga exports */
+function exportWargaCSV(){
+  if(!state.warga.length){ alert('Tidak ada data warga untuk diexport'); return; }
+  const headers = [{key:'no',label:'No'},{key:'nama',label:'Nama'},{key:'gender',label:'Gender'},{key:'kerja',label:'Pekerjaan'}];
+  const rows = state.warga.map((w,i)=>({no:i+1,nama:w.nama,gender:w.gender,kerja:w.kerja}));
+  const csv = arrayToCSV(headers, rows);
+  const blob = new Blob([csv],{type:'text/csv;charset=utf-8;'});
+  downloadBlob(`warga_${new Date().toISOString().slice(0,10)}.csv`, blob);
+}
+
+function exportWargaExcel(){
+  if(!state.warga.length){ alert('Tidak ada data warga untuk diexport'); return; }
+  // Build simple HTML table and download as xls
+  let html = `<table><tr><th>No</th><th>Nama</th><th>Gender</th><th>Pekerjaan</th></tr>`;
+  state.warga.forEach((w,i)=>{ html += `<tr><td>${i+1}</td><td>${escapeHtml(w.nama)}</td><td>${w.gender}</td><td>${escapeHtml(w.kerja)}</td></tr>`; });
+  html += `</table>`;
+  const blob = new Blob([`<html><head><meta charset="utf-8" /></head><body>${html}</body></html>`],{type:'application/vnd.ms-excel'});
+  downloadBlob(`warga_${new Date().toISOString().slice(0,10)}.xls`, blob);
+}
+
+/* Keuangan exports */
+function exportKeuCSV(){
+  if(!state.keuangan.length){ alert('Tidak ada data keuangan untuk diexport'); return; }
+  const headers = [{key:'no',label:'No'},{key:'tgl',label:'Tanggal'},{key:'ket',label:'Keterangan'},{key:'masuk',label:'Pemasukan'},{key:'keluar',label:'Pengeluaran'}];
+  const rows = state.keuangan.map((k,i)=>({no:i+1,tgl:k.tgl,ket:k.ket,masuk:k.masuk||0,keluar:k.keluar||0}));
+  const csv = arrayToCSV(headers, rows);
+  const blob = new Blob([csv],{type:'text/csv;charset=utf-8;'});
+  downloadBlob(`keuangan_${new Date().toISOString().slice(0,10)}.csv`, blob);
+}
+
+function exportKeuExcel(){
+  if(!state.keuangan.length){ alert('Tidak ada data keuangan untuk diexport'); return; }
+  let html = `<table><tr><th>No</th><th>Tanggal</th><th>Keterangan</th><th>Pemasukan</th><th>Pengeluaran</th></tr>`;
+  state.keuangan.forEach((k,i)=>{ html += `<tr><td>${i+1}</td><td>${k.tgl}</td><td>${escapeHtml(k.ket)}</td><td>${k.masuk||0}</td><td>${k.keluar||0}</td></tr>`; });
+  html += `</table>`;
+  const blob = new Blob([`<html><head><meta charset="utf-8" /></head><body>${html}</body></html>`],{type:'application/vnd.ms-excel'});
+  downloadBlob(`keuangan_${new Date().toISOString().slice(0,10)}.xls`, blob);
+}
+
+/* ---------- UTIL ---------- */
+function escapeHtml(text){ if(!text) return ''; return String(text).replaceAll('&','&amp;').replaceAll('<','&lt;').replaceAll('>','&gt;'); }
+
+/* ---------- INITIAL SAMPLE DATA ---------- */
+(function seed(){
+  let changed=false;
+  if(state.warga.length===0){
+    state.warga = [
+      {nama:'Budi', gender:'L', kerja:'Karyawan'},
+      {nama:'Siti', gender:'P', kerja:'Ibu Rumah Tangga'},
+      {nama:'Andi', gender:'L', kerja:'Pedagang'},
+      {nama:'Dewi', gender:'P', kerja:'Guru'}
+    ]; localStorage.setItem(LS.warga, JSON.stringify(state.warga)); changed=true;
+  }
+  if(state.agenda.length===0){
+    state.agenda = [{tgl:'2025-09-01', desc:'Kerja Bakti'},{tgl:'2025-09-10', desc:'Arisan RT'}];
+    localStorage.setItem(LS.agenda, JSON.stringify(state.agenda)); changed=true;
+  }
+  if(changed) renderAll();
+})();
+
+/* Expose some functions for buttons */
+window.doLogin = doLogin;
+window.navigate = navigate;
+window.showPage = showPage;
+window.logout = logout;
+window.addWarga = addWarga;
+window.deleteWarga = deleteWarga;
+window.addKeuangan = addKeuangan;
+window.deleteKeu = deleteKeu;
+window.addAgenda = addAgenda;
+window.deleteAgenda = deleteAgenda;
+window.uploadDoc = uploadDoc;
+window.deleteDoc = deleteDoc;
+window.exportWargaCSV = exportWargaCSV;
+window.exportWargaExcel = exportWargaExcel;
+window.exportKeuCSV = exportKeuCSV;
+window.exportKeuExcel = exportKeuExcel;
+
+</script>
+</body>
+</html>
